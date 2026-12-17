@@ -113,6 +113,9 @@ def orders_toward(state, targets, values):
     holds the buys for the next bar.
     """
     min_notional = int(state.hello["fees"]["min_notional_quote_units"])
+    # Dust guard: a trade under 0.5% of equity pays fee and impact for a
+    # position change too small to matter. Full exits still go through.
+    dust = max(min_notional, int(0.005 * state.equity))
     sells = []
     buys = []
     cash = state.cash
@@ -125,12 +128,12 @@ def orders_toward(state, targets, values):
                 qty = held.qty
             else:
                 qty = int(held.qty * sell_value / values[symbol])
-            if qty > 0:
+            if qty > 0 and (sell_value >= dust or qty == held.qty):
                 sells.append({"side": "sell", "symbol": symbol, "qty": qty,
                               "max_slippage_bps": MAX_SLIPPAGE_BPS})
         elif diff > 0:
             notional = int(min(diff, cash, state.weight_room(symbol)))
-            if notional >= min_notional:
+            if notional >= dust:
                 buys.append({"side": "buy", "symbol": symbol,
                              "notional_quote_units": notional,
                              "max_slippage_bps": MAX_SLIPPAGE_BPS})
